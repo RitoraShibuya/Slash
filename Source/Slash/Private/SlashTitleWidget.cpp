@@ -9,14 +9,24 @@
 void USlashTitleWidget::NativeOnInitialized() {
 	Super::NativeOnInitialized();
 
-	JoinButton->OnClicked.AddDynamic(this, &USlashTitleWidget::OnJoinButtonClicked);
+	JoinButton->OnClicked.AddDynamic(this, &USlashTitleWidget::JoinButtonClicked);
+	ExitButton->OnClicked.AddDynamic(this, &USlashTitleWidget::ExitButtonClicked);
 }
 
-void USlashTitleWidget::OnJoinButtonClicked() {
+void USlashTitleWidget::JoinButtonClicked() {
+
 	USlashOnlineSubsystem* Subsystem = GetGameInstance()->GetSubsystem<USlashOnlineSubsystem>();
 	if (Subsystem) {
 		const FString RoomID = RoomIDTextBox->GetText().ToString();
 
 		Subsystem->FindRoom(RoomID);
+	}
+	OnJoinButtonClicked.Broadcast(RoomIDTextBox->GetText().ToString());
+}
+
+void USlashTitleWidget::ExitButtonClicked() {
+	USlashOnlineSubsystem* Subsystem = GetGameInstance()->GetSubsystem<USlashOnlineSubsystem>();
+	if (Subsystem) {
+		Subsystem->DestroyRoom();
 	}
 }

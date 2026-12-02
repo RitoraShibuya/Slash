@@ -103,65 +103,12 @@ void USlashOnlineSubsystem::CreateRoom(const FString& RoomID) {
 	}
 
 
-
 	IOnlineSubsystem* OnlineSubsystem = IOnlineSubsystem::Get();
 
 	if (!OnlineSubsystem) {
 		return;
 	}
 
-	///
-
-	IdentityInterface =
-		OnlineSubsystem->GetIdentityInterface();
-
-	if (!IdentityInterface.IsValid())
-	{
-		UE_LOG(
-			LogTemp,
-			Error,
-			TEXT("[SlashOnline] IdentityInterface not found.")
-		);
-		return;
-	}
-
-	// ログイン状態確認
-	const ELoginStatus::Type LoginStatus =
-		IdentityInterface->GetLoginStatus(0);
-
-	if (LoginStatus != ELoginStatus::LoggedIn)
-	{
-		UE_LOG(
-			LogTemp,
-			Error,
-			TEXT("[SlashOnline] User 0 is not logged in. Status: %d"),
-			static_cast<int32>(LoginStatus)
-		);
-		return;
-	}
-
-	// ユーザーID確認
-	const TSharedPtr<const FUniqueNetId> UserID =
-		IdentityInterface->GetUniquePlayerId(0);
-
-	if (!UserID.IsValid())
-	{
-		UE_LOG(
-			LogTemp,
-			Error,
-			TEXT("[SlashOnline] User 0 has no valid UserID.")
-		);
-		return;
-	}
-
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("[SlashOnline] Identity verified. UserID: %s"),
-		*UserID->ToString()
-	);
-
-	///
 
 	SessionInterface = OnlineSubsystem->GetSessionInterface();
 
@@ -306,6 +253,64 @@ void USlashOnlineSubsystem::FindRoom(const FString& RoomID) {
 
 }
 
+void USlashOnlineSubsystem::DestroyRoom()
+{
+	if (!SessionInterface.IsValid())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[SlashOnline] Session failed.")
+		);
+		return;
+	}
+
+	const FName SessionName(TEXT("GameSession"));
+
+	if (!SessionInterface->GetNamedSession(SessionName))
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[SlashOnline] Destroy Game Session failed.")
+		);
+		return;
+	}
+
+	DestroySessionCompleteHandle =
+		SessionInterface->AddOnDestroySessionCompleteDelegate_Handle(
+			FOnDestroySessionCompleteDelegate::CreateUObject(
+				this,
+				&USlashOnlineSubsystem::OnDestroySessionComplete
+			)
+		);
+
+	if (!SessionInterface->DestroySession(SessionName))
+	{
+		SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+			DestroySessionCompleteHandle
+		);
+
+		DestroySessionCompleteHandle.Reset();
+
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[SlashOnline] DestroySession request failed.")
+		);
+
+		return;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("[SlashOnline] DestroySession requested.")
+	);
+
+	SessionInterface->DestroySession(SessionName);
+}
+
 void USlashOnlineSubsystem::OnLoginComplete(
 	int32 LocalUserNum,
 	bool bWasSuccessful,
@@ -362,6 +367,10 @@ void USlashOnlineSubsystem::OnCreateSessionComplete(
 	}
 	UE_LOG(LogTemp, Log, TEXT("[SlashOnline]RoomID:%s"), *CurrentRoomID);
 
+	OnRoomCreateCompleted.Broadcast(
+		true,
+		CurrentRoomID
+	);
 }
 
 void USlashOnlineSubsystem::OnFindSessionsComplete(bool bWasSuccessful) {
@@ -449,5 +458,39 @@ void USlashOnlineSubsystem::OnFindSessionsComplete(bool bWasSuccessful) {
 		);
 
 		CreateRoom(RequestedRoomID);
+	}
+}
+
+void USlashOnlineSubsystem::OnDestroySessionComplete(
+	FName SessionName,
+	bool bWasSuccessful
+)
+{
+	if (SessionInterface.IsValid())
+	{
+		SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+			DestroySessionCompleteHandle
+		);
+	}
+
+	DestroySessionCompleteHandle.Reset();
+
+	if (bWasSuccessful)
+	{
+		UE_LOG(
+			LogTemp,
+			Log,
+			TEXT("[SlashOnline] DestroySession completed: true")
+		);
+
+		CurrentRoomID.Empty();
+	}
+	else
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[SlashOnline] DestroySession completed: false")
+		);
 	}
 }

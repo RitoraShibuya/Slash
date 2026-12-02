@@ -10,6 +10,12 @@
 #include "SlashOnlineSubsystem.generated.h"
 
 class FUniqueNetId;
+
+DECLARE_MULTICAST_DELEGATE_TwoParams(
+	FOnRoomCreateCompleted,
+	bool,
+	const FString&
+);
 /**
  * 
  */
@@ -29,6 +35,10 @@ public:
 	void CreateRoom(const FString& RoomID);
 
 	void FindRoom(const FString& RoomID);
+
+	void DestroyRoom();
+
+	FOnRoomCreateCompleted OnRoomCreateCompleted;
 private:
 	void OnLoginComplete(
 		int32 LocalUserNum,
@@ -45,6 +55,11 @@ private:
 	);
 
 	void OnFindSessionsComplete(bool bWasSuccessful);
+
+	void OnDestroySessionComplete(
+		FName SessionName,
+		bool bWasSuccessful
+	);
 private:
 	TSharedPtr<IOnlineIdentity> IdentityInterface;
 	FDelegateHandle LoginCompleteDelegateHandle;
@@ -58,6 +73,8 @@ private:
 	FDelegateHandle FindSessionsCompleteHandle;
 
 	FString SearchingRoomID;
+
+	FDelegateHandle DestroySessionCompleteHandle;
 
 	bool bIsLoggedIn = false;
 	bool bLoginRequestInProgress = false;

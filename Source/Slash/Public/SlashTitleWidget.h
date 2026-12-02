@@ -9,6 +9,8 @@
 class UEditableTextBox;
 class UButton;
 
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnJoinButtonClick, const FString&);
+
 /**
  * 
  */
@@ -20,9 +22,13 @@ class SLASH_API USlashTitleWidget : public UUserWidget
 public:
 	virtual void NativeOnInitialized() override;
 
+	FOnJoinButtonClick OnJoinButtonClicked;
 private:
 	UFUNCTION()
-	void OnJoinButtonClicked();
+	void JoinButtonClicked();
+
+	UFUNCTION()
+	void ExitButtonClicked();
 
 private:
 	UPROPERTY(meta = (BindWidget))
@@ -30,4 +36,7 @@ private:
 
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> JoinButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UButton> ExitButton;
 };
