@@ -17,13 +17,13 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(
 	const FString&
 );
 /**
- * 
+ *
  */
 UCLASS()
 class SLASH_API USlashOnlineSubsystem : public UGameInstanceSubsystem
 {
 	GENERATED_BODY()
-	
+
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection)override;
 	virtual void Deinitialize() override;
@@ -35,6 +35,8 @@ public:
 	void CreateRoom(const FString& RoomID);
 
 	void FindRoom(const FString& RoomID);
+
+	void JoinRoom(const FOnlineSessionSearchResult& SearchResult);
 
 	void DestroyRoom();
 
@@ -50,16 +52,23 @@ private:
 	bool IsValidRoomID(const FString& RoomID);
 
 	void OnCreateSessionComplete(
-		FName SessionName, 
-		bool bWasSuccessful 
+		FName SessionName,
+		bool bWasSuccessful
 	);
 
 	void OnFindSessionsComplete(bool bWasSuccessful);
+
+	void OnJoinSessionComplete(
+		FName SessionName,
+		EOnJoinSessionCompleteResult::Type Result
+	);
 
 	void OnDestroySessionComplete(
 		FName SessionName,
 		bool bWasSuccessful
 	);
+
+
 private:
 	TSharedPtr<IOnlineIdentity> IdentityInterface;
 	FDelegateHandle LoginCompleteDelegateHandle;
@@ -73,6 +82,8 @@ private:
 	FDelegateHandle FindSessionsCompleteHandle;
 
 	FString SearchingRoomID;
+
+	FDelegateHandle JoinSessionCompleteHandle;
 
 	FDelegateHandle DestroySessionCompleteHandle;
 

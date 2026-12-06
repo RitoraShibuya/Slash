@@ -7,6 +7,7 @@
 #include "Interfaces/OnlineSessionInterface.h"
 #include "OnlineSessionSettings.h"
 #include "Online/OnlineSessionNames.h"
+#include "SlashLevelSubsystem.h"
 
 void USlashOnlineSubsystem::Initialize(
 	FSubsystemCollectionBase& Collection)
@@ -45,8 +46,8 @@ void USlashOnlineSubsystem::Initialize(
 
 void USlashOnlineSubsystem::Deinitialize()
 {
-	if (IdentityInterface.IsValid() &&
-		LoginCompleteDelegateHandle.IsValid())
+
+	if (IdentityInterface.IsValid() && LoginCompleteDelegateHandle.IsValid())
 	{
 		IdentityInterface->ClearOnLoginCompleteDelegate_Handle(
 			0,
@@ -54,7 +55,46 @@ void USlashOnlineSubsystem::Deinitialize()
 		);
 	}
 
+	if (SessionInterface.IsValid())
+	{
+		if (CreateSessionCompleteHandle.IsValid())
+		{
+			SessionInterface->ClearOnCreateSessionCompleteDelegate_Handle(
+				CreateSessionCompleteHandle
+			);
+		}
+
+		if (FindSessionsCompleteHandle.IsValid())
+		{
+			SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(
+				FindSessionsCompleteHandle
+			);
+		}
+
+		if (JoinSessionCompleteHandle.IsValid())
+		{
+			SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(
+				JoinSessionCompleteHandle
+			);
+		}
+
+		if (DestroySessionCompleteHandle.IsValid())
+		{
+			SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
+				DestroySessionCompleteHandle
+			);
+		}
+	}
+
+	CreateSessionCompleteHandle.Reset();
+	FindSessionsCompleteHandle.Reset();
+	JoinSessionCompleteHandle.Reset();
+	DestroySessionCompleteHandle.Reset();
+
+	SessionSearch.Reset();
+
 	IdentityInterface.Reset();
+	SessionInterface.Reset();
 
 	Super::Deinitialize();
 }
@@ -97,7 +137,15 @@ void USlashOnlineSubsystem::StartLogin()
 	}
 }
 
-void USlashOnlineSubsystem::CreateRoom(const FString& RoomID) {
+void USlashOnlineSubsystem::CreateRoom(const FString& RoomID) 
+{
+	if (CreateSessionCompleteHandle.IsValid())
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[SlashOnline] CreateSession is already running."));
+		return;
+	}
+
 	if (!IsValidRoomID(RoomID)) {
 		return;
 	}
@@ -192,9 +240,11 @@ void USlashOnlineSubsystem::FindRoom(const FString& RoomID) {
 		return;
 	}
 
-	if (SessionSearch.IsValid())
+	if (FindSessionsCompleteHandle.IsValid() ||
+		SessionSearch.IsValid())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[SlashOnline] Session search is already running."));
+		UE_LOG(LogTemp, Warning,
+			TEXT("[SlashOnline] Session search is already running."));
 		return;
 	}
 
@@ -253,6 +303,77 @@ void USlashOnlineSubsystem::FindRoom(const FString& RoomID) {
 
 }
 
+void USlashOnlineSubsystem::JoinRoom(
+	const FOnlineSessionSearchResult& SearchResult
+)
+{
+	if (JoinSessionCompleteHandle.IsValid())
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[SlashOnline] JoinSession is already running."));
+		return;
+	}
+
+	if (!SessionInterface.IsValid())
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[SlashOnline] SessionInterface is invalid.")
+		);
+		return;
+	}
+
+	const FName SessionName(TEXT("GameSession"));
+
+	if (SessionInterface->GetNamedSession(SessionName))
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("[SlashOnline] GameSession already exists.")
+		);
+		return;
+	}
+
+	JoinSessionCompleteHandle =
+		SessionInterface->AddOnJoinSessionCompleteDelegate_Handle(
+			FOnJoinSessionCompleteDelegate::CreateUObject(
+				this,
+				&USlashOnlineSubsystem::OnJoinSessionComplete
+			)
+		);
+
+	const bool bStarted = SessionInterface->JoinSession(
+		0,
+		SessionName,
+		SearchResult
+	);
+
+	if (!bStarted)
+	{
+		SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(
+			JoinSessionCompleteHandle
+		);
+
+		JoinSessionCompleteHandle.Reset();
+
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[SlashOnline] JoinSession request failed.")
+		);
+
+		return;
+	}
+
+	UE_LOG(
+		LogTemp,
+		Log,
+		TEXT("[SlashOnline] JoinSession requested.")
+	);
+}
+
 void USlashOnlineSubsystem::DestroyRoom()
 {
 	if (!SessionInterface.IsValid())
@@ -262,6 +383,13 @@ void USlashOnlineSubsystem::DestroyRoom()
 			Error,
 			TEXT("[SlashOnline] Session failed.")
 		);
+		return;
+	}
+
+	if (DestroySessionCompleteHandle.IsValid())
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[SlashOnline] DestroySession is already running."));
 		return;
 	}
 
@@ -307,8 +435,6 @@ void USlashOnlineSubsystem::DestroyRoom()
 		Log,
 		TEXT("[SlashOnline] DestroySession requested.")
 	);
-
-	SessionInterface->DestroySession(SessionName);
 }
 
 void USlashOnlineSubsystem::OnLoginComplete(
@@ -361,19 +487,41 @@ void USlashOnlineSubsystem::OnCreateSessionComplete(
 
 	CreateSessionCompleteHandle.Reset();
 
-	if (!bWasSuccessful) {
+	if (!bWasSuccessful)
+	{
 		CurrentRoomID.Empty();
+
+		OnRoomCreateCompleted.Broadcast(
+			false,
+			FString()
+		);
+
 		return;
 	}
+
 	UE_LOG(LogTemp, Log, TEXT("[SlashOnline]RoomID:%s"), *CurrentRoomID);
 
 	OnRoomCreateCompleted.Broadcast(
 		true,
 		CurrentRoomID
 	);
+
+	USlashLevelSubsystem* LevelSubsystem = GetGameInstance()->GetSubsystem<USlashLevelSubsystem>();
+
+	if (!LevelSubsystem)
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[SlashOnline] LevelSubsystem is invalid."));
+		return;
+	}
+
+	LevelSubsystem->ChangeLevelServer(TEXT("Lvl_Lobby"),1.0f);
 }
 
-void USlashOnlineSubsystem::OnFindSessionsComplete(bool bWasSuccessful) {
+void USlashOnlineSubsystem::OnFindSessionsComplete(
+	bool bWasSuccessful
+)
+{
 	const FString RequestedRoomID = SearchingRoomID;
 
 	if (SessionInterface.IsValid())
@@ -398,16 +546,11 @@ void USlashOnlineSubsystem::OnFindSessionsComplete(bool bWasSuccessful) {
 		return;
 	}
 
-	UE_LOG(
-		LogTemp,
-		Log,
-		TEXT("[SlashOnline] Search completed. Results: %d"),
-		SessionSearch->SearchResults.Num()
-	);
-
+	FOnlineSessionSearchResult MatchingResult;
 	bool bFoundMatchingRoom = false;
 
-	for (const FOnlineSessionSearchResult& SearchResult : SessionSearch->SearchResults)
+	for (const FOnlineSessionSearchResult& SearchResult :
+		SessionSearch->SearchResults)
 	{
 		FString FoundRoomID;
 
@@ -422,25 +565,10 @@ void USlashOnlineSubsystem::OnFindSessionsComplete(bool bWasSuccessful) {
 			continue;
 		}
 
-		UE_LOG(
-			LogTemp,
-			Log,
-			TEXT("[SlashOnline] Found RoomID: %s"),
-			*FoundRoomID
-		);
-
 		if (FoundRoomID == RequestedRoomID)
 		{
+			MatchingResult = SearchResult;
 			bFoundMatchingRoom = true;
-
-			UE_LOG(
-				LogTemp,
-				Log,
-				TEXT("[SlashOnline] Matching room found: %s"),
-				*FoundRoomID
-			);
-
-			// TODO: 次のステップでJoinRoom()を呼び出す
 			break;
 		}
 	}
@@ -448,17 +576,84 @@ void USlashOnlineSubsystem::OnFindSessionsComplete(bool bWasSuccessful) {
 	SessionSearch.Reset();
 	SearchingRoomID.Empty();
 
-	if (!bFoundMatchingRoom)
+	if (bFoundMatchingRoom)
 	{
 		UE_LOG(
 			LogTemp,
 			Log,
-			TEXT("[SlashOnline] Room not found. Creating new room: %s"),
+			TEXT("[SlashOnline] Matching room found. Joining: %s"),
+			*RequestedRoomID
+		);
+
+		JoinRoom(MatchingResult);
+	}
+	else
+	{
+		UE_LOG(
+			LogTemp,
+			Log,
+			TEXT("[SlashOnline] Room not found. Creating: %s"),
 			*RequestedRoomID
 		);
 
 		CreateRoom(RequestedRoomID);
 	}
+}
+void USlashOnlineSubsystem::OnJoinSessionComplete(
+	FName SessionName,
+	EOnJoinSessionCompleteResult::Type Result
+)
+{
+	if (SessionInterface.IsValid() &&
+		JoinSessionCompleteHandle.IsValid())
+	{
+		SessionInterface->ClearOnJoinSessionCompleteDelegate_Handle(
+			JoinSessionCompleteHandle
+		);
+	}
+
+	JoinSessionCompleteHandle.Reset();
+
+	if (Result != EOnJoinSessionCompleteResult::Success)
+	{
+		UE_LOG(
+			LogTemp,
+			Error,
+			TEXT("[SlashOnline] JoinSession failed.")
+		);
+		return;
+	}
+
+	if (!SessionInterface.IsValid())
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[SlashOnline] SessionInterface is invalid."));
+		return;
+	}
+
+	FString ConnectString;
+
+	if (!SessionInterface->GetResolvedConnectString(
+		SessionName,
+		ConnectString))
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[SlashOnline] Failed to resolve connect string."));
+
+		DestroyRoom();
+		return;
+	}
+
+	USlashLevelSubsystem* LevelSubsystem = GetGameInstance()->GetSubsystem<USlashLevelSubsystem>();
+
+	if (!LevelSubsystem)
+	{
+		UE_LOG(LogTemp, Error,
+			TEXT("[SlashOnline] LevelSubsystem is invalid."));
+		return;
+	}
+
+	LevelSubsystem->ChangeLevelClient(ConnectString, 1.0f);
 }
 
 void USlashOnlineSubsystem::OnDestroySessionComplete(
@@ -466,7 +661,8 @@ void USlashOnlineSubsystem::OnDestroySessionComplete(
 	bool bWasSuccessful
 )
 {
-	if (SessionInterface.IsValid())
+	if (SessionInterface.IsValid() &&
+		DestroySessionCompleteHandle.IsValid())
 	{
 		SessionInterface->ClearOnDestroySessionCompleteDelegate_Handle(
 			DestroySessionCompleteHandle

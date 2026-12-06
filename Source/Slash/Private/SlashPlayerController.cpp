@@ -69,14 +69,14 @@ void ASlashPlayerController::SetupInputComponent() {
 		);
 	}
 
-	if (LookAction) {
+	/*if (LookAction) {
 		EnhancedInput->BindAction(
 			LookAction,
 			ETriggerEvent::Triggered,
 			this,
 			&ASlashPlayerController::Input_Look
 		);
-	}
+	}*/
 
 	if (JumpAction) {
 		EnhancedInput->BindAction(

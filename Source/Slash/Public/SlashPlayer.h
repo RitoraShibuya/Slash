@@ -8,6 +8,7 @@
 
 class UCharacterMovementComponent;
 class UCameraComponent;
+class USpringArmComponent;
 /**
  * 
  */
@@ -44,6 +45,8 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Slash")
 	float SprintSpeed = 900.0f;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Slash")
+	TObjectPtr<USpringArmComponent> SpringArmComponent;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Slash")
 	TObjectPtr<UCameraComponent> CameraComponent;

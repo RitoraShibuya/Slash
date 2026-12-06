@@ -14,13 +14,6 @@ void USlashTitleWidget::NativeOnInitialized() {
 }
 
 void USlashTitleWidget::JoinButtonClicked() {
-
-	USlashOnlineSubsystem* Subsystem = GetGameInstance()->GetSubsystem<USlashOnlineSubsystem>();
-	if (Subsystem) {
-		const FString RoomID = RoomIDTextBox->GetText().ToString();
-
-		Subsystem->FindRoom(RoomID);
-	}
 	OnJoinButtonClicked.Broadcast(RoomIDTextBox->GetText().ToString());
 }
 

@@ -23,17 +23,10 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
-	void HandleRoomCreateCompleted(
-		bool bWasSuccessful,
-		const FString& RoomID
-	);
-
 	void OnJoinButtonClicked(const FString& RoomID);
 private:
 	UPROPERTY(EditDefaultsOnly, Category = "Slash")
 	TSubclassOf<UUserWidget> TitleWidgetClass;
-
-	FDelegateHandle RoomCreateDelegateHandle;
 
 	USlashTitleWidget* TitleWidget;
 };
