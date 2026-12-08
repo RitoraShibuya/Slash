@@ -326,12 +326,22 @@ void USlashOnlineSubsystem::JoinRoom(
 
 	const FName SessionName(TEXT("GameSession"));
 
-	if (SessionInterface->GetNamedSession(SessionName))
+	/*if (SessionInterface->GetNamedSession(SessionName))
 	{
 		UE_LOG(
 			LogTemp,
 			Warning,
 			TEXT("[SlashOnline] GameSession already exists.")
+		);
+		return;
+	}*/
+
+	if (JoinSessionCompleteHandle.IsValid())
+	{
+		UE_LOG(
+			LogTemp,
+			Warning,
+			TEXT("[SlashOnline] JoinSession is already in progress.")
 		);
 		return;
 	}
