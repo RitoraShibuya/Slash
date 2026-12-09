@@ -198,7 +198,7 @@ void USlashLevelSubsystem::TryStartLevelTravel()
 			return;
 		}
 
-		if (!World->ServerTravel(PendingMapPackagePath)) {
+		if (!World->ServerTravel(PendingMapPackagePath + TEXT("?listen"))) {
 			FailTransition(TEXT("Can't Server Travel"));
 			return;
 		}
